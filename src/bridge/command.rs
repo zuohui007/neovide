@@ -127,7 +127,7 @@ fn build_nvim_command_parts(
 
     args.extend(build_open_args(cmdline_settings, mode));
 
-    (bin, args)
+    (expand_tilde(&bin), args)
 }
 
 fn build_open_args(cmdline_settings: &CmdLineSettings, open_mode: OpenMode) -> Vec<String> {
@@ -357,6 +357,44 @@ mod tests {
         // Uses the route's override, not the global --neovim-bin=nvim-0.9
         assert_eq!(bin, "nvim-0.10");
         assert_eq!(args, vec!["--clean", "--embed"]);
+    }
+
+    #[test]
+    fn build_nvim_command_parts_expands_tilde_in_configured_bin() {
+        let cmdline_settings =
+            parse_cmdline_settings(&["neovide", "--neovim-bin", "~/.local/bin/my nvim"]);
+
+        let (bin, args) = build_nvim_command_parts(&cmdline_settings, true, OpenMode::Startup);
+
+        assert_eq!(bin, expand_tilde("~/.local/bin/my nvim"));
+        assert_eq!(args, vec!["--embed", "-p"]);
+    }
+
+    #[test]
+    fn build_nvim_command_parts_expands_route_bin_without_inheriting_global_bin() {
+        let cmdline_settings = parse_cmdline_settings(&["neovide", "--neovim-bin", "global-nvim"]);
+        let open_args = OpenArgs {
+            files_to_open: vec![],
+            tabs: false,
+            neovim_bin: Some("~/bin/route nvim".to_string()),
+            neovim_args: None,
+        };
+
+        let (bin, _) = build_nvim_command_parts(&cmdline_settings, true, OpenMode::Args(open_args));
+
+        assert_eq!(bin, expand_tilde("~/bin/route nvim"));
+    }
+
+    #[test]
+    fn build_nvim_command_parts_keeps_default_and_other_user_tilde_literal() {
+        let cmdline_settings = parse_cmdline_settings(&["neovide"]);
+        let (bin, _) = build_nvim_command_parts(&cmdline_settings, true, OpenMode::Startup);
+        assert_eq!(bin, "nvim");
+
+        let cmdline_settings =
+            parse_cmdline_settings(&["neovide", "--neovim-bin", "~other/bin/nvim"]);
+        let (bin, _) = build_nvim_command_parts(&cmdline_settings, true, OpenMode::Startup);
+        assert_eq!(bin, "~other/bin/nvim");
     }
 
     #[test]
